@@ -1,0 +1,239 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Cyber-Shield: Real-Time Log Analytics & Security Monitor Infrastructure",
+  
+  "Parameters": {
+    "StreamRetentionPeriod": {
+      "Type": "Number",
+      "Default": 24,
+      "Description": "Kinesis stream retention period in hours"
+    }
+  },
+
+  "Resources": {
+    "LogAnalyticsStream": {
+      "Type": "AWS::Kinesis::Stream",
+      "Properties": {
+        "Name": "cyber-shield-logs",
+        "RetentionPeriod": {
+          "Ref": "StreamRetentionPeriod"
+        },
+        "StreamModeDetails": {
+          "StreamMode": "ON_DEMAND"
+        }
+      }
+    },
+
+    "SecurityThreatsTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "SecurityThreats",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "id",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "detectedAt",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "id",
+            "KeyType": "HASH"
+          }
+        ],
+        "GlobalSecondaryIndexes": [
+          {
+            "IndexName": "DetectedAtIndex",
+            "KeySchema": [
+              {
+                "AttributeName": "detectedAt",
+                "KeyType": "HASH"
+              }
+            ],
+            "Projection": {
+              "ProjectionType": "ALL"
+            }
+          }
+        ],
+        "TimeToLiveSpecification": {
+          "Enabled": true,
+          "AttributeName": "ttl"
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "Cyber-Shield"
+          }
+        ]
+      }
+    },
+
+    "BlacklistTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "Blacklist",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "ipAddress",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "ipAddress",
+            "KeyType": "HASH"
+          }
+        ],
+        "TimeToLiveSpecification": {
+          "Enabled": true,
+          "AttributeName": "ttl"
+        }
+      }
+    },
+
+    "TrafficSummaryTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "TrafficSummary",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "timestamp",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "timestamp",
+            "KeyType": "HASH"
+          }
+        ]
+      }
+    },
+
+    "SecurityAnalyzerLambdaRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          "arn:aws:iam::aws:policy/service-role/AWSLambdaKinesisExecutionRole"
+        ],
+        "Policies": [
+          {
+            "PolicyName": "DynamoDBAccess",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:PutItem",
+                    "dynamodb:UpdateItem",
+                    "dynamodb:GetItem",
+                    "dynamodb:Query"
+                  ],
+                  "Resource": [
+                    {
+                      "Fn::GetAtt": ["SecurityThreatsTable", "Arn"]
+                    },
+                    {
+                      "Fn::GetAtt": ["BlacklistTable", "Arn"]
+                    },
+                    {
+                      "Fn::GetAtt": ["TrafficSummaryTable", "Arn"]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+
+    "ReportGeneratorLambdaRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "S3Access",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": ["s3:PutObject", "s3:GetObject"],
+                  "Resource": "arn:aws:s3:::cyber-shield-reports/*"
+                }
+              ]
+            }
+          },
+          {
+            "PolicyName": "DynamoDBAccess",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": ["dynamodb:Scan", "dynamodb:Query"],
+                  "Resource": {
+                    "Fn::GetAtt": ["SecurityThreatsTable", "Arn"]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+
+  "Outputs": {
+    "KinesisStreamName": {
+      "Description": "Name of the Kinesis stream",
+      "Value": {
+        "Ref": "LogAnalyticsStream"
+      }
+    },
+    "SecurityThreatsTableName": {
+      "Description": "Name of the SecurityThreats DynamoDB table",
+      "Value": {
+        "Ref": "SecurityThreatsTable"
+      }
+    },
+    "BlacklistTableName": {
+      "Description": "Name of the Blacklist DynamoDB table",
+      "Value": {
+        "Ref": "BlacklistTable"
+      }
+    }
+  }
+}

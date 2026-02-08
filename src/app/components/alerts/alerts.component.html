@@ -1,0 +1,57 @@
+<mat-card class="alerts-container">
+  <mat-card-header>
+    <mat-card-title>
+      <mat-icon color="warn">notifications_active</mat-icon>
+      Recent High-Priority Alerts
+    </mat-card-title>
+  </mat-card-header>
+
+  <mat-card-content>
+    <mat-table [dataSource]="recentAlerts" class="alerts-table">
+      <!-- Timestamp -->
+      <ng-container matColumnDef="timestamp">
+        <mat-header-cell *matHeaderCellDef>Time</mat-header-cell>
+        <mat-cell *matCellDef="let element"> 
+          {{ element.detectedAt | date: 'HH:mm:ss' }}
+        </mat-cell>
+      </ng-container>
+
+      <!-- Severity -->
+      <ng-container matColumnDef="severity">
+        <mat-header-cell *matHeaderCellDef>Severity</mat-header-cell>
+        <mat-cell *matCellDef="let element" [ngClass]="getSeverityClass(element.severity)">
+          <strong>{{ element.severity }}</strong>
+        </mat-cell>
+      </ng-container>
+
+      <!-- Threat Type -->
+      <ng-container matColumnDef="threatType">
+        <mat-header-cell *matHeaderCellDef>Threat</mat-header-cell>
+        <mat-cell *matCellDef="let element"> 
+          {{ element.threatType }}
+        </mat-cell>
+      </ng-container>
+
+      <!-- IP Address -->
+      <ng-container matColumnDef="ipAddress">
+        <mat-header-cell *matHeaderCellDef>IP Address</mat-header-cell>
+        <mat-cell *matCellDef="let element"> 
+          <code>{{ element.ipAddress }}</code>
+        </mat-cell>
+      </ng-container>
+
+      <!-- Action -->
+      <ng-container matColumnDef="action">
+        <mat-header-cell *matHeaderCellDef>Action</mat-header-cell>
+        <mat-cell *matCellDef="let element; let idx = index">
+          <button mat-icon-button matTooltip="Dismiss">
+            <mat-icon (click)="dismissAlert(idx)">close</mat-icon>
+          </button>
+        </mat-cell>
+      </ng-container>
+
+      <mat-header-row *matHeaderRowDef="displayedColumns"></mat-header-row>
+      <mat-row *matRowDef="let row; columns: displayedColumns;"></mat-row>
+    </mat-table>
+  </mat-card-content>
+</mat-card>

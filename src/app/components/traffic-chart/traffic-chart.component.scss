@@ -1,0 +1,28 @@
+.chart-card {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #fff;
+
+  mat-card-header {
+    background: linear-gradient(90deg, rgba(33, 150, 243, 0.1), rgba(255, 107, 107, 0.05));
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 15px;
+
+    mat-card-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0;
+    }
+  }
+
+  .chart-container {
+    position: relative;
+    height: 400px;
+    padding: 20px 0;
+
+    canvas {
+      max-height: 100%;
+    }
+  }
+}

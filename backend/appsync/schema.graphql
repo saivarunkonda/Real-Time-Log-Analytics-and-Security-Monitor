@@ -1,0 +1,101 @@
+"""
+AppSync GraphQL Schema for Real-Time Updates
+"""
+
+schema {
+  query: Query
+  mutation: Mutation
+  subscription: Subscription
+}
+
+type Query {
+  getDashboardMetrics: DashboardMetrics
+  getThreats(severity: String): [SecurityThreat!]!
+  getThreatById(id: String!): SecurityThreat
+  getLogs(limit: Int): [Log!]!
+  getTrafficTrend(hours: Int): [TrafficSummary!]!
+  getTrafficByCountry: [CountryTraffic!]!
+}
+
+type Mutation {
+  blockIPAddress(ipAddress: String!): BlockIPResult!
+  reportThreat(threatInput: ThreatInput!): SecurityThreat!
+  clearAlerts(severity: String): ClearAlertsResult!
+}
+
+type Subscription {
+  onThreatDetected: SecurityThreat!
+  onMetricsUpdated: DashboardMetrics!
+}
+
+type DashboardMetrics {
+  totalThreatsToday: Int!
+  criticalAlerts: Int!
+  blockedIPs: [String!]!
+  trafficByCountry: [CountryTraffic!]!
+  trafficTrend: [TrafficSummary!]!
+}
+
+type SecurityThreat {
+  id: String!
+  threatType: String!
+  severity: String!
+  ipAddress: String!
+  detectedAt: AWSDateTime!
+  description: String!
+  country: String
+  latitude: Float
+  longitude: Float
+  failedAttempts: Int
+  isBlacklisted: Boolean!
+}
+
+type Log {
+  id: String!
+  timestamp: AWSDateTime!
+  ipAddress: String!
+  requestType: String!
+  endpoint: String!
+  statusCode: Int!
+  responseTime: Int!
+  userAgent: String!
+  country: String
+  latitude: Float
+  longitude: Float
+}
+
+type TrafficSummary {
+  timestamp: AWSDateTime!
+  totalRequests: Int!
+  successCount: Int!
+  errorCount: Int!
+  averageResponseTime: Float!
+  threatsDetected: Int!
+}
+
+type CountryTraffic {
+  country: String!
+  count: Int!
+  latitude: Float
+  longitude: Float
+}
+
+type BlockIPResult {
+  success: Boolean!
+  message: String!
+  ipAddress: String!
+  addedAt: AWSDateTime!
+}
+
+type ClearAlertsResult {
+  success: Boolean!
+  clearedCount: Int!
+}
+
+input ThreatInput {
+  threatType: String!
+  severity: String!
+  ipAddress: String!
+  description: String!
+  country: String
+}

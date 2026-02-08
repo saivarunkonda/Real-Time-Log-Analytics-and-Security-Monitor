@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  # Angular Dashboard
+  dashboard:
+    build: .
+    ports:
+      - "4200:4200"
+    environment:
+      - NODE_ENV=development
+      - ANGULAR_ENV=dev
+    volumes:
+      - ./src:/app/src
+      - ./angular.json:/app/angular.json
+    depends_on:
+      - backend-api
+
+  # Mock Backend API (optional)
+  backend-api:
+    image: node:16-alpine
+    working_dir: /app
+    command: npm run start:api
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend:/app/backend
+    environment:
+      - PORT=3000
+      - NODE_ENV=development
+
+  # DynamoDB Local (for testing)
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    ports:
+      - "8000:8000"
+    command: "-jar DynamoDBLocal.jar -sharedDb"
+
+  # LocalStack (AWS services emulation)
+  localstack:
+    image: localstack/localstack:latest
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=kinesis,lambda,dynamodb,s3
+      - DEBUG=1
+      - DATA_DIR=/tmp/localstack/data
+      - DOCKER_HOST=unix:///var/run/docker.sock
+    volumes:
+      - "${TMPDIR}/localstack:/tmp/localstack"
+      - "/var/run/docker.sock:/var/run/docker.sock"

@@ -1,0 +1,192 @@
+<div class="dashboard-container">
+  <!-- Header -->
+  <mat-toolbar color="primary" class="dashboard-header">
+    <h1>🛡️ Cyber-Shield: Real-Time Security Monitor</h1>
+    <span class="spacer"></span>
+    <button mat-raised-button (click)="downloadReport()" class="download-btn">
+      <mat-icon>download</mat-icon>
+      Download Report
+    </button>
+  </mat-toolbar>
+
+  <div class="dashboard-content">
+    <!-- Loading State -->
+    <mat-spinner *ngIf="isLoading" diameter="50"></mat-spinner>
+
+    <!-- Error State -->
+    <mat-card *ngIf="error" class="error-card">
+      <mat-card-header>
+        <mat-icon color="warn">error</mat-icon>
+      </mat-card-header>
+      <mat-card-content>
+        {{ error }}
+      </mat-card-content>
+    </mat-card>
+
+    <!-- Main Metrics -->
+    <div class="metrics-grid" *ngIf="!isLoading && !error && metrics">
+      <!-- Total Threats Card -->
+      <mat-card class="metric-card">
+        <mat-card-header>
+          <mat-icon class="icon-threats">security</mat-icon>
+          <mat-card-title>Total Threats Today</mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <div class="metric-value">{{ metrics.totalThreatsToday }}</div>
+        </mat-card-content>
+      </mat-card>
+
+      <!-- Critical Alerts Card -->
+      <mat-card class="metric-card critical">
+        <mat-card-header>
+          <mat-icon class="icon-critical">warning</mat-icon>
+          <mat-card-title>Critical Alerts</mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <div class="metric-value critical-value">{{ metrics.criticalAlerts }}</div>
+        </mat-card-content>
+      </mat-card>
+
+      <!-- Blocked IPs Card -->
+      <mat-card class="metric-card">
+        <mat-card-header>
+          <mat-icon class="icon-blocked">block</mat-icon>
+          <mat-card-title>Blocked IPs</mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <div class="metric-value">{{ metrics.blockedIPs.length }}</div>
+          <div class="blocked-list">
+            <span *ngFor="let ip of metrics.blockedIPs.slice(0, 3)" class="ip-badge">
+              {{ ip }}
+            </span>
+          </div>
+        </mat-card-content>
+      </mat-card>
+
+      <!-- Traffic Volume Card -->
+      <mat-card class="metric-card">
+        <mat-card-header>
+          <mat-icon class="icon-traffic">trending_up</mat-icon>
+          <mat-card-title>Active Traffic</mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <div class="metric-value">{{ trafficTrend[0]?.totalRequests || 0 }}</div>
+          <small>requests/min</small>
+        </mat-card-content>
+      </mat-card>
+    </div>
+
+    <!-- Charts Section -->
+    <div class="charts-section" *ngIf="!isLoading && !error">
+      <div class="chart-container">
+        <mat-card>
+          <mat-card-header>
+            <mat-card-title>Traffic Volume Trend</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <!-- D3.js Line Chart will be rendered here -->
+            <div class="chart-placeholder" id="traffic-chart">
+              [Traffic Trend Chart - D3.js]
+            </div>
+          </mat-card-content>
+        </mat-card>
+      </div>
+
+      <div class="chart-container">
+        <mat-card>
+          <mat-card-header>
+            <mat-card-title>Geographic Distribution</mat-card-title>
+          </mat-card-header>
+          <mat-card-content>
+            <!-- Map visualization -->
+            <div class="chart-placeholder" id="map-chart">
+              [World Map - Traffic by Country]
+            </div>
+          </mat-card-content>
+        </mat-card>
+      </div>
+    </div>
+
+    <!-- Security Alerts Panel -->
+    <mat-card class="alerts-panel" *ngIf="!isLoading && !error">
+      <mat-card-header>
+        <mat-card-title>
+          <mat-icon color="warn">info</mat-icon>
+          Real-Time Security Alerts
+        </mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        <div class="alerts-list">
+          <div *ngIf="criticalAlerts.length === 0" class="no-alerts">
+            ✓ No critical alerts at this time
+          </div>
+
+          <div *ngFor="let alert of criticalAlerts" class="alert-item" [ngStyle]="{ 'border-left': '4px solid ' + getSeverityColor(alert.severity) }">
+            <div class="alert-header">
+              <strong>{{ alert.threatType }}</strong>
+              <span class="severity-badge" [style.backgroundColor]="getSeverityColor(alert.severity)">
+                {{ alert.severity }}
+              </span>
+            </div>
+            <div class="alert-details">
+              <p><strong>IP:</strong> {{ alert.ipAddress }} ({{ alert.country }})</p>
+              <p><strong>Description:</strong> {{ alert.description }}</p>
+              <p><strong>Time:</strong> {{ alert.detectedAt | date: 'short' }}</p>
+              <button mat-stroked-button color="warn" (click)="blockIpAddress(alert.ipAddress)">
+                <mat-icon>block</mat-icon>
+                Block IP
+              </button>
+            </div>
+          </div>
+        </div>
+      </mat-card-content>
+    </mat-card>
+
+    <!-- Recent Threats Table -->
+    <mat-card class="threats-table" *ngIf="!isLoading && !error">
+      <mat-card-header>
+        <mat-card-title>Recent Threats Log</mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        <mat-table [dataSource]="threats" class="threats-table-view">
+          <!-- Timestamp Column -->
+          <ng-container matColumnDef="timestamp">
+            <mat-header-cell *matHeaderCellDef>Timestamp</mat-header-cell>
+            <mat-cell *matCellDef="let element"> {{ element.detectedAt | date: 'HH:mm:ss' }} </mat-cell>
+          </ng-container>
+
+          <!-- Threat Type Column -->
+          <ng-container matColumnDef="threatType">
+            <mat-header-cell *matHeaderCellDef>Threat Type</mat-header-cell>
+            <mat-cell *matCellDef="let element"> {{ element.threatType }} </mat-cell>
+          </ng-container>
+
+          <!-- IP Address Column -->
+          <ng-container matColumnDef="ipAddress">
+            <mat-header-cell *matHeaderCellDef>IP Address</mat-header-cell>
+            <mat-cell *matCellDef="let element"> {{ element.ipAddress }} </mat-cell>
+          </ng-container>
+
+          <!-- Severity Column -->
+          <ng-container matColumnDef="severity">
+            <mat-header-cell *matHeaderCellDef>Severity</mat-header-cell>
+            <mat-cell *matCellDef="let element">
+              <span class="severity-badge" [style.backgroundColor]="getSeverityColor(element.severity)">
+                {{ element.severity }}
+              </span>
+            </mat-cell>
+          </ng-container>
+
+          <!-- Country Column -->
+          <ng-container matColumnDef="country">
+            <mat-header-cell *matHeaderCellDef>Location</mat-header-cell>
+            <mat-cell *matCellDef="let element"> {{ element.country || 'N/A' }} </mat-cell>
+          </ng-container>
+
+          <mat-header-row *matHeaderRowDef="['timestamp', 'threatType', 'ipAddress', 'severity', 'country']"></mat-header-row>
+          <mat-row *matRowDef="let row; columns: ['timestamp', 'threatType', 'ipAddress', 'severity', 'country'];"></mat-row>
+        </mat-table>
+      </mat-card-content>
+    </mat-card>
+  </div>
+</div>

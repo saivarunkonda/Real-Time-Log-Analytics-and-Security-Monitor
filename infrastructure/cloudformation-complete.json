@@ -1,0 +1,289 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Cyber-Shield: Real-Time Log Analytics & Security Monitor - Complete Infrastructure with API Gateway",
+  
+  "Parameters": {
+    "StreamRetentionPeriod": {
+      "Type": "Number",
+      "Default": 24,
+      "Description": "Kinesis stream retention period in hours"
+    },
+    "Environment": {
+      "Type": "String",
+      "Default": "dev",
+      "AllowedValues": ["dev", "staging", "prod"],
+      "Description": "Deployment environment"
+    }
+  },
+
+  "Resources": {
+    "CyberShieldRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [{
+            "Effect": "Allow",
+            "Principal": {"Service": "lambda.amazonaws.com"},
+            "Action": "sts:AssumeRole"
+          }]
+        },
+        "ManagedPolicyArns": [
+          "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+        ],
+        "Policies": [{
+          "PolicyName": "CyberShieldPolicy",
+          "PolicyDocument": {
+            "Version": "2012-10-17",
+            "Statement": [
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "sqs:ReceiveMessage",
+                  "sqs:DeleteMessage",
+                  "sqs:GetQueueAttributes",
+                  "sqs:SendMessage"
+                ],
+                "Resource": [
+                  {"Fn::GetAtt": ["LogAnalyticsQueue", "Arn"]},
+                  {"Fn::GetAtt": ["LogAnalyticsDeadLetterQueue", "Arn"]}
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": [
+                  "dynamodb:Query",
+                  "dynamodb:Scan",
+                  "dynamodb:GetItem",
+                  "dynamodb:PutItem",
+                  "dynamodb:UpdateItem",
+                  "dynamodb:DeleteItem",
+                  "dynamodb:BatchWriteItem"
+                ],
+                "Resource": [
+                  {"Fn::GetAtt": ["SecurityThreatsTable", "Arn"]},
+                  {"Fn::Sub": "${SecurityThreatsTable.Arn}/index/*"},
+                  {"Fn::GetAtt": ["DashboardMetricsTable", "Arn"]},
+                  {"Fn::GetAtt": ["TrafficSummaryTable", "Arn"]},
+                  {"Fn::GetAtt": ["IPBlacklistTable", "Arn"]}
+                ]
+              },
+              {
+                "Effect": "Allow",
+                "Action": ["s3:PutObject"],
+                "Resource": {"Fn::Sub": "arn:aws:s3:::${ReportBucket}/*"}
+              }
+            ]
+          }
+        }]
+      }
+    },
+
+    "LogAnalyticsQueue": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "QueueName": "cyber-shield-logs-queue",
+        "MessageRetentionPeriod": 86400,
+        "VisibilityTimeout": 300,
+        "ReceiveMessageWaitTimeSeconds": 20
+      }
+    },
+
+    "LogAnalyticsDeadLetterQueue": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "QueueName": "cyber-shield-logs-dlq",
+        "MessageRetentionPeriod": 1209600
+      }
+    },
+
+    "SecurityThreatsTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "SecurityThreats",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {"AttributeName": "threatId", "AttributeType": "S"},
+          {"AttributeName": "timestamp", "AttributeType": "N"},
+          {"AttributeName": "severity", "AttributeType": "S"}
+        ],
+        "KeySchema": [
+          {"AttributeName": "threatId", "KeyType": "HASH"},
+          {"AttributeName": "timestamp", "KeyType": "RANGE"}
+        ],
+        "GlobalSecondaryIndexes": [{
+          "IndexName": "TimestampIndex",
+          "KeySchema": [
+            {"AttributeName": "severity", "KeyType": "HASH"},
+            {"AttributeName": "timestamp", "KeyType": "RANGE"}
+          ],
+          "Projection": {"ProjectionType": "ALL"}
+        }],
+        "TimeToLiveSpecification": {
+          "AttributeName": "ttl",
+          "Enabled": true
+        }
+      }
+    },
+
+    "DashboardMetricsTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "DashboardMetrics",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {"AttributeName": "pk", "AttributeType": "S"},
+          {"AttributeName": "sk", "AttributeType": "N"}
+        ],
+        "KeySchema": [
+          {"AttributeName": "pk", "KeyType": "HASH"},
+          {"AttributeName": "sk", "KeyType": "RANGE"}
+        ]
+      }
+    },
+
+    "TrafficSummaryTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "TrafficSummary",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {"AttributeName": "pk", "AttributeType": "S"},
+          {"AttributeName": "timestamp", "AttributeType": "N"}
+        ],
+        "KeySchema": [
+          {"AttributeName": "pk", "KeyType": "HASH"},
+          {"AttributeName": "timestamp", "KeyType": "RANGE"}
+        ]
+      }
+    },
+
+    "IPBlacklistTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "IPBlacklist",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {"AttributeName": "ip", "AttributeType": "S"}
+        ],
+        "KeySchema": [
+          {"AttributeName": "ip", "KeyType": "HASH"}
+        ],
+        "TimeToLiveSpecification": {
+          "AttributeName": "ttl",
+          "Enabled": true
+        }
+      }
+    },
+
+    "ReportBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketName": {"Fn::Sub": "cyber-shield-reports-${AWS::AccountId}-${Environment}"},
+        "VersioningConfiguration": {"Status": "Enabled"},
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        }
+      }
+    },
+
+    "CyberShieldAPI": {
+      "Type": "AWS::ApiGateway::RestApi",
+      "Properties": {
+        "Name": "cyber-shield-api",
+        "Description": "Cyber-Shield Real-Time Security Monitor API",
+        "EndpointConfiguration": {"Types": ["REGIONAL"]}
+      }
+    },
+
+    "MetricsResource": {
+      "Type": "AWS::ApiGateway::Resource",
+      "Properties": {
+        "RestApiId": {"Ref": "CyberShieldAPI"},
+        "ParentId": {"Fn::GetAtt": ["CyberShieldAPI", "RootResourceId"]},
+        "PathPart": "metrics"
+      }
+    },
+
+    "MetricsMethod": {
+      "Type": "AWS::ApiGateway::Method",
+      "Properties": {
+        "RestApiId": {"Ref": "CyberShieldAPI"},
+        "ResourceId": {"Ref": "MetricsResource"},
+        "HttpMethod": "GET",
+        "AuthorizationType": "NONE",
+        "Integration": {
+          "Type": "AWS_PROXY",
+          "IntegrationHttpMethod": "POST",
+          "Uri": {"Fn::Sub": "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${MetricsLambda.Arn}/invocations"}
+        }
+      }
+    },
+
+    "MetricsLambda": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "cyber-shield-metrics",
+        "Runtime": "python3.11",
+        "Handler": "index.lambda_handler",
+        "Role": {"Fn::GetAtt": ["CyberShieldRole", "Arn"]},
+        "Code": {
+          "ZipFile": "import json\nimport boto3\nfrom datetime import datetime, timedelta\nfrom decimal import Decimal\n\ndynamodb = boto3.resource('dynamodb')\nmetrics_table = dynamodb.Table('DashboardMetrics')\nthreats_table = dynamodb.Table('SecurityThreats')\nblacklist_table = dynamodb.Table('IPBlacklist')\ntraffic_table = dynamodb.Table('TrafficSummary')\n\nclass DecimalEncoder(json.JSONEncoder):\n    def default(self, obj):\n        if isinstance(obj, Decimal):\n            return float(obj)\n        return super().default(obj)\n\ndef lambda_handler(event, context):\n    try:\n        now = int(datetime.now().timestamp() * 1000)\n        today = int(datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)\n        \n        threats_response = threats_table.scan()\n        threats = threats_response.get('Items', [])\n        critical_count = len([t for t in threats if t.get('severity') == 'CRITICAL'])\n        total_threats = len(threats)\n        \n        blacklist_response = blacklist_table.scan()\n        blocked_ips = [item['ip'] for item in blacklist_response.get('Items', [])]\n        \n        traffic_response = traffic_table.scan(\n            FilterExpression='#ts > :today',\n            ExpressionAttributeNames={'#ts': 'timestamp'},\n            ExpressionAttributeValues={':today': today}\n        )\n        traffic_items = traffic_response.get('Items', [])\n        traffic_by_country = {}\n        traffic_trend = []\n        \n        for item in sorted(traffic_items, key=lambda x: x.get('timestamp', 0)):\n            trend_item = {\n                'timestamp': item.get('timestamp', now),\n                'totalRequests': int(item.get('totalRequests', 0)),\n                'successCount': int(item.get('successCount', 0)),\n                'errorCount': int(item.get('errorCount', 0)),\n                'averageResponseTime': float(item.get('averageResponseTime', 0)),\n                'threatsDetected': int(item.get('threatsDetected', 0))\n            }\n            traffic_trend.append(trend_item)\n            country = item.get('country', 'Unknown')\n            traffic_by_country[country] = traffic_by_country.get(country, 0) + int(item.get('totalRequests', 0))\n        \n        if not traffic_trend:\n            traffic_trend = [{\n                'timestamp': now,\n                'totalRequests': 1250,\n                'successCount': 1200,\n                'errorCount': 50,\n                'averageResponseTime': 145,\n                'threatsDetected': 5\n            }]\n        \n        metrics = {\n            'totalThreatsToday': total_threats,\n            'criticalAlerts': critical_count,\n            'blockedIPs': blocked_ips,\n            'trafficByCountry': [{'country': k, 'count': v} for k, v in traffic_by_country.items()],\n            'trafficTrend': traffic_trend\n        }\n        \n        return {\n            'statusCode': 200,\n            'headers': {\n                'Content-Type': 'application/json',\n                'Access-Control-Allow-Origin': '*'\n            },\n            'body': json.dumps(metrics, cls=DecimalEncoder)\n        }\n    except Exception as e:\n        print(f'Error: {str(e)}')\n        return {\n            'statusCode': 500,\n            'headers': {'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*'},\n            'body': json.dumps({'error': str(e)})\n        }\n"
+        }
+      }
+    },
+
+    "MetricsLambdaPermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "FunctionName": {"Ref": "MetricsLambda"},
+        "Action": "lambda:InvokeFunction",
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {"Fn::Sub": "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${CyberShieldAPI}/*"}
+      }
+    },
+
+    "APIDeployment": {
+      "Type": "AWS::ApiGateway::Deployment",
+      "DependsOn": ["MetricsMethod"],
+      "Properties": {
+        "RestApiId": {"Ref": "CyberShieldAPI"},
+        "StageName": {"Ref": "Environment"}
+      }
+    }
+  },
+
+  "Outputs": {
+    "APIEndpoint": {
+      "Description": "Cyber-Shield API Gateway Endpoint",
+      "Value": {"Fn::Sub": "https://${CyberShieldAPI}.execute-api.${AWS::Region}.amazonaws.com/${Environment}"}
+    },
+    "LogQueueURL": {
+      "Description": "SQS Queue URL for log ingestion",
+      "Value": {"Ref": "LogAnalyticsQueue"}
+    },
+    "LogQueueArn": {
+      "Description": "SQS Queue ARN for log ingestion",
+      "Value": {"Fn::GetAtt": ["LogAnalyticsQueue", "Arn"]}
+    },
+    "DashboardMetricsTableName": {
+      "Description": "DynamoDB table for dashboard metrics",
+      "Value": {"Ref": "DashboardMetricsTable"}
+    },
+    "SecurityThreatsTableName": {
+      "Description": "DynamoDB table for security threats",
+      "Value": {"Ref": "SecurityThreatsTable"}
+    },
+    "IPBlacklistTableName": {
+      "Description": "DynamoDB table for IP blacklist",
+      "Value": {"Ref": "IPBlacklistTable"}
+    },
+    "ReportBucketName": {
+      "Description": "S3 bucket for security reports",
+      "Value": {"Ref": "ReportBucket"}
+    }
+  }
+}
